@@ -17,26 +17,26 @@ const ClimateAdvice coldAdvice[] = {
 };
 
 const ClimateAdvice heatAdvice[] = {
-    { "Hace calor.", "Toma agua con frecuencia.", "Descansa si hace falta." },
-    { "Temperatura alta.", "Mantente hidratado.", "Evita el calor excesivo." },
-    { "Dia calido.", "Busca sombra al detenerte.", "Cuida tu hidratacion." }
+    { "Hace calor.", "Toma agua seguido.", "Descansa si hace falta." },
+    { "Temperatura alta.", "Mantente hidratado.", "Evita el calor fuerte." },
+    { "Dia calido.", "Busca sombra al parar.", "Cuida tu hidratacion." }
 };
 
 const ClimateAdvice humidityAdvice[] = {
-    { "Humedad elevada.", "Ventila la cabina.", "Evita vidrios empañados." },
-    { "Ambiente humedo.", "Revisa si se empañan", "los cristales." },
+    { "Humedad elevada.", "Ventila la cabina.", "Evita vidrios mojados." },
+    { "Ambiente humedo.", "Revisa si hay vaho.", "los cristales." },
     { "Aire muy humedo.", "Conduce con precaucion.", "Cuida la visibilidad." }
 };
 
 const ClimateAdvice altitudeAdvice[] = {
-    { "Altitud elevada.", "Haz pausas si hace falta.", "Observa como te sientes." },
+    { "Altitud elevada.", "Descansa si hace falta.", "Mira como te sientes." },
     { "Estas a gran altura.", "Modera el esfuerzo.", "Mantente hidratado." },
-    { "La altura puede cansar.", "Descansa si lo necesitas.", "Conduce con calma." }
+    { "La altura puede cansar.", "Descansa si hace falta.", "Conduce con calma." }
 };
 
 const ClimateAdvice normalAdvice[] = {
     { "Clima moderado.", "Conduce con calma.", "Disfruta el camino." },
-    { "Condiciones estables.", "Mantente atento.", "Conserva tu distancia." },
+    { "Condiciones estables.", "Mantente atento.", "Conserva distancia." },
     { "Buen clima para viajar.", "Sigue atento al camino.", "Buen viaje." }
 };
 }
@@ -234,24 +234,41 @@ void UIManager::drawOptitronDialTicks(int cx, int cy, int rInner, int rOuter, ui
 }
 
 void UIManager::drawBatteryIcon(int x, int y, int level, bool isCharging) {
-    // Contorno del cuerpo de la batería (15x8 px)
-    canvas.drawRect(x, y, 15, 8, COLOR_WHITE);
+    canvas.drawRect(x, y, 17, 12, COLOR_WHITE);
     // Terminal positivo (+) de la batería
-    canvas.drawFastVLine(x + 15, y + 2, 4, COLOR_WHITE);
+    canvas.drawFastVLine(x + 17, y + 3, 6, COLOR_WHITE);
 
-    // Nivel interior de carga (0 a 100% mapeado a 11 px)
-    int fillW = constrain((int)((level / 100.0f) * 11.0f), 0, 11);
+    int fillW = constrain((int)((level / 100.0f) * 13.0f), 0, 13);
     uint16_t bCol = (level > 40) ? COLOR_COROLLA_ECO_GREEN :
                     (level > 20) ? COLOR_COROLLA_AMBER : COLOR_TOYOTA_RED;
 
     if (fillW > 0) {
-        canvas.fillRect(x + 2, y + 2, fillW, 4, bCol);
+        canvas.fillRect(x + 2, y + 2, fillW, 8, bCol);
     }
 
-    // Indicador visual de carga conectada
     if (isCharging) {
-        canvas.drawPixel(x + 7, y - 1, COLOR_COROLLA_ICE_BLUE);
-        canvas.drawFastVLine(x + 7, y + 2, 4, COLOR_WHITE);
+        canvas.drawLine(x + 10, y + 2, x + 7, y + 6, COLOR_WHITE);
+        canvas.drawLine(x + 7, y + 6, x + 10, y + 6, COLOR_WHITE);
+        canvas.drawLine(x + 10, y + 6, x + 7, y + 10, COLOR_WHITE);
+    }
+}
+
+void UIManager::drawToyotaLogoSmall(int x, int y, int width, int height, uint16_t color) {
+    if (width <= 0 || height <= 0) {
+        return;
+    }
+
+    const int sourceRowBytes = (TOYOTA_LOGO_WIDTH + 7) / 8;
+    for (int targetY = 0; targetY < height; targetY++) {
+        int sourceY = targetY * TOYOTA_LOGO_HEIGHT / height;
+        for (int targetX = 0; targetX < width; targetX++) {
+            int sourceX = targetX * TOYOTA_LOGO_WIDTH / width;
+            int byteIndex = sourceY * sourceRowBytes + sourceX / 8;
+            uint8_t sourceByte = pgm_read_byte(&toyota_logo_bitmap[byteIndex]);
+            if (sourceByte & (0x80u >> (sourceX & 7))) {
+                canvas.drawPixel(x + targetX, y + targetY, color);
+            }
+        }
     }
 }
 
@@ -320,15 +337,15 @@ void UIManager::renderHeader(const char* title) {
     canvas.fillRect(0, 0, SCREEN_WIDTH, 22, COLOR_COROLLA_CARD);
     canvas.drawFastHLine(0, 22, SCREEN_WIDTH, COLOR_COROLLA_ICE_BLUE);
 
-    // [Izquierda]: Título y submódulo (X: 8 a 138)
+    // [Izquierda]: Emblema Toyota y título de pantalla.
     canvas.setTextDatum(middle_left);
     canvas.setTextColor(COLOR_COROLLA_ICE_BLUE, COLOR_COROLLA_CARD);
     canvas.setTextSize(1);
-    canvas.drawString("COROLLA", 8, 11);
+    drawToyotaLogoSmall(6, 4, 20, 14, COLOR_TOYOTA_RED);
 
     canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
-    canvas.drawString("//", 58, 11);
-    canvas.drawString(title, 72, 11);
+    canvas.drawString("//", 31, 11);
+    canvas.drawString(title, 45, 11);
 
     // [Centro]: Reloj horario digital del auto (RTC) (X: 145 a 175)
     auto rtcTime = M5.Rtc.getTime();
@@ -339,19 +356,25 @@ void UIManager::renderHeader(const char* title) {
     canvas.drawString(timeBuf, 160, 11);
 
     // [Derecha]: Indicadores de estado y Nivel de Batería con Icono (X: 185 a 312)
-    canvas.setTextDatum(middle_right);
-    char statusBuf[24];
-    snprintf(statusBuf, sizeof(statusBuf), "%s %s",
-             isSoundActive() ? "SND" : "SIL",
-             powerSaveMode ? "AHO" : (nightMode ? "NOC" : "DIA"));
-    canvas.setTextColor(COLOR_COROLLA_ICE_BLUE, COLOR_COROLLA_CARD);
-    canvas.drawString(statusBuf, 248, 11);
-
-    // Lectura de batería real de M5Unified
+    // Lectura del nivel y estado de carga informados por el circuito de energía.
     int battLevel = M5.Power.getBatteryLevel();
     if (battLevel < 0) battLevel = 0;
     if (battLevel > 100) battLevel = 100;
-    bool isCharging = M5.Power.isCharging();
+    const bool isCharging =
+        M5.Power.isCharging() == m5::Power_Class::is_charging_t::is_charging;
+
+    canvas.setTextDatum(middle_right);
+    if (isCharging) {
+        canvas.setTextColor(COLOR_COROLLA_ECO_GREEN, COLOR_COROLLA_CARD);
+        canvas.drawString("CARGANDO", 248, 11);
+    } else {
+        char statusBuf[24];
+        snprintf(statusBuf, sizeof(statusBuf), "%s %s",
+                 isSoundActive() ? "SND" : "SIL",
+                 powerSaveMode ? "AHO" : (nightMode ? "NOC" : "DIA"));
+        canvas.setTextColor(COLOR_COROLLA_ICE_BLUE, COLOR_COROLLA_CARD);
+        canvas.drawString(statusBuf, 248, 11);
+    }
 
     char battText[8];
     snprintf(battText, sizeof(battText), "%d%%", battLevel);
@@ -437,35 +460,48 @@ void UIManager::renderClimateMessage() {
     renderHeader("AVISO CLIMA");
     canvas.fillRoundRect(10, 30, 300, 184, 7, COLOR_COROLLA_CARD);
     canvas.drawRoundRect(10, 30, 300, 184, 7, COLOR_COROLLA_BORDER);
-    canvas.drawBitmap(20, 72, toyota_logo_bitmap, TOYOTA_LOGO_WIDTH, TOYOTA_LOGO_HEIGHT,
-                      COLOR_TOYOTA_RED);
 
     canvas.setTextDatum(top_left);
     canvas.setTextSize(1);
     canvas.setTextColor(COLOR_COROLLA_ICE_BLUE, COLOR_COROLLA_CARD);
-    canvas.drawString("TOYOTA ECO-COACH", 160, 45);
+    canvas.drawString("REPORTE AMBIENTAL", 20, 41);
 
     if (climateDataAvailable) {
-        char climateLine[32];
-        snprintf(climateLine, sizeof(climateLine), "Temp: %.1f C  Hum: %.0f%%",
-                 climateTemperature, climateHumidity);
-        canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
-        canvas.drawString(climateLine, 160, 70);
+        char temperatureLine[16];
+        char humidityLine[12];
+        char altitudeLine[16];
+        snprintf(temperatureLine, sizeof(temperatureLine), "%.1f C", climateTemperature);
+        snprintf(humidityLine, sizeof(humidityLine), "%.0f%%", climateHumidity);
+        snprintf(altitudeLine, sizeof(altitudeLine), "%.0f m", climateAltitude);
 
-        snprintf(climateLine, sizeof(climateLine), "Altitud: %.0f m", climateAltitude);
-        canvas.drawString(climateLine, 160, 91);
+        canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
+        canvas.drawString("Temperatura", 20, 56);
+        canvas.drawString("Humedad", 120, 56);
+        canvas.drawString("Altitud", 220, 56);
+
+        canvas.setTextSize(2);
+        canvas.drawString(temperatureLine, 20, 68);
+        canvas.drawString(humidityLine, 120, 68);
+        canvas.drawString(altitudeLine, 220, 68);
+        canvas.setTextSize(1);
     } else {
         canvas.setTextColor(COLOR_COROLLA_AMBER, COLOR_COROLLA_CARD);
-        canvas.drawString("Sin lectura del ENV-III", 160, 74);
+        canvas.setTextSize(2);
+        canvas.drawString("Sin lectura ENV-III", 20, 65);
+        canvas.setTextSize(1);
     }
 
+    canvas.setTextColor(COLOR_COROLLA_ICE_BLUE, COLOR_COROLLA_CARD);
+    canvas.drawString("RECOMENDACION", 20, 98);
     canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
-    canvas.drawString(climateAdviceLine1, 160, 121);
-    canvas.drawString(climateAdviceLine2, 160, 143);
-    canvas.drawString(climateAdviceLine3, 160, 165);
+    canvas.setTextSize(2);
+    canvas.drawString(climateAdviceLine1, 20, 111);
+    canvas.drawString(climateAdviceLine2, 20, 134);
+    canvas.drawString(climateAdviceLine3, 20, 157);
+    canvas.setTextSize(1);
 
     canvas.setTextColor(COLOR_COROLLA_MUTED, COLOR_COROLLA_CARD);
-    canvas.drawString("Proximo reporte en 25 min", 160, 192);
+    canvas.drawString("Proximo reporte en 25 min", 20, 192);
     renderFooter("AHORRO", "PANTALLA", "AJUSTES");
 }
 
@@ -766,35 +802,47 @@ void UIManager::renderTripSummaryScreen(const SensorsManager& sensors, const Eco
         canvas.setTextColor(COLOR_COROLLA_MUTED, COLOR_COROLLA_CARD);
         canvas.drawString("Temp:", envX + 10, envY + 26);
         canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
-        canvas.drawString(tempStr, envX + 10, envY + 44);
+        canvas.setTextSize(2);
+        canvas.drawString(tempStr, envX + 10, envY + 38);
+        canvas.setTextSize(1);
 
         // Columna 2: Humedad
         canvas.setTextColor(COLOR_COROLLA_MUTED, COLOR_COROLLA_CARD);
         canvas.drawString("Humedad:", envX + 105, envY + 26);
         canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
-        canvas.drawString(humStr, envX + 105, envY + 44);
+        canvas.setTextSize(2);
+        canvas.drawString(humStr, envX + 105, envY + 38);
+        canvas.setTextSize(1);
 
         // Columna 3: Altitud
         canvas.setTextColor(COLOR_COROLLA_MUTED, COLOR_COROLLA_CARD);
         canvas.drawString("Altitud:", envX + 205, envY + 26);
         canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
-        canvas.drawString(altStr, envX + 205, envY + 44);
+        canvas.setTextSize(2);
+        canvas.drawString(altStr, envX + 205, envY + 38);
+        canvas.setTextSize(1);
     } else {
         // Sensor no disponible: muestra '--' elegantemente sin trabar
         canvas.setTextColor(COLOR_COROLLA_MUTED, COLOR_COROLLA_CARD);
         canvas.drawString("Temp:", envX + 10, envY + 26);
         canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
-        canvas.drawString("-- C", envX + 10, envY + 44);
+        canvas.setTextSize(2);
+        canvas.drawString("-- C", envX + 10, envY + 38);
+        canvas.setTextSize(1);
 
         canvas.setTextColor(COLOR_COROLLA_MUTED, COLOR_COROLLA_CARD);
         canvas.drawString("Humedad:", envX + 105, envY + 26);
         canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
-        canvas.drawString("-- %", envX + 105, envY + 44);
+        canvas.setTextSize(2);
+        canvas.drawString("-- %", envX + 105, envY + 38);
+        canvas.setTextSize(1);
 
         canvas.setTextColor(COLOR_COROLLA_MUTED, COLOR_COROLLA_CARD);
         canvas.drawString("Altitud:", envX + 205, envY + 26);
         canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
-        canvas.drawString("-- m", envX + 205, envY + 44);
+        canvas.setTextSize(2);
+        canvas.drawString("-- m", envX + 205, envY + 38);
+        canvas.setTextSize(1);
 
         const char* shtStatus = !sensors.isShtFound() ? "NO" :
                                 sensors.wasShtReadSuccessful() ? "OK" : "ERR";

@@ -97,6 +97,7 @@ private:
     // Dibujo de diales y ornamentos estilo Corolla 2016
     void drawOptitronDialTicks(int cx, int cy, int rInner, int rOuter, uint16_t color);
     void drawBatteryIcon(int x, int y, int level, bool isCharging);
+    void drawToyotaLogoSmall(int x, int y, int width, int height, uint16_t color);
 
     M5Canvas canvas;
     AppScreen currentScreen;
