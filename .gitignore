@@ -1,0 +1,49 @@
+# PlatformIO
+.pio
+.pioenvs
+.piolibdeps
+.piopm
+
+# Editores y entornos de desarrollo
+.vscode/
+!.vscode/extensions.json
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# Binarios y archivos compilados
+*.o
+*.elf
+*.bin
+*.hex
+*.d
+*.map
+*.a
+
+# Python y entornos virtuales
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+venv/
+.env
+
+# Archivos de depuracion y logs
+*.log
+*.tmp
+*.bak
+
+# Archivos de sistema operativo
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Linux
+*~
