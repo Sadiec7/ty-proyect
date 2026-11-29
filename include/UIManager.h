@@ -30,9 +30,10 @@ struct TrailPoint {
  *   velocímetro digital G y badge oficial ECO.
  * - Pantalla 2 (Drive Information / MID): Resumen con tiempo de viaje, Eco-Score, pico Max G,
  *   desglose direccional inteligente de eventos (Frenadas, Aceleraciones y Curvas) y telemetría ENV-III.
- * - Pantalla 3 (Ajustes): Ajustes del vehículo (sonido, brillo Día/Noche, calibración de perilla).
+ * - Pantalla 3 (Ajustes): Sonido, brillo Día/Noche, ahorro, sensibilidad y apagado.
+ * - Avisos ambientales al arranque y cada 25 minutos, con consejos variables del ENV-III.
  * - Cabecera Multi-Estado: Título, hora (RTC), estado de sonido, brillo y nivel gráfico de batería con icono.
- * - Persistencia NVS con Preferences.h para recordar modo de brillo y sonido.
+ * - Persistencia NVS con Preferences.h para recordar brillo, sonido y ahorro de energía.
  */
 class UIManager {
 public:
@@ -75,6 +76,14 @@ public:
     bool isSoundEnabled() const { return soundEnabled; }
     void setSoundEnabled(bool sound);
     void toggleSound();
+    bool isSoundActive() const { return soundEnabled && !powerSaveMode; }
+
+    bool isPowerSaveMode() const { return powerSaveMode; }
+    void setPowerSaveMode(bool enabled);
+    void togglePowerSaveMode();
+
+    void showClimateMessage(const SensorsManager& sensors);
+    void showPowerOffScreen();
 
 private:
     // Métodos de renderizado específicos por pantalla
@@ -83,6 +92,7 @@ private:
     void renderRadarScreen(const SensorsManager& sensors, const EcoTracker& tracker);
     void renderTripSummaryScreen(const SensorsManager& sensors, const EcoTracker& tracker);
     void renderSettingsScreen(const SensorsManager& sensors, const EcoTracker& tracker);
+    void renderClimateMessage();
 
     // Dibujo de diales y ornamentos estilo Corolla 2016
     void drawOptitronDialTicks(int cx, int cy, int rInner, int rOuter, uint16_t color);
@@ -101,4 +111,16 @@ private:
     TrailPoint trail[TRAIL_LENGTH];
     uint8_t trailHead;
     bool canvasReady;
+    bool powerSaveMode;
+    bool climateMessageActive;
+    bool climateDataAvailable;
+    uint32_t climateMessageExpires;
+    float climateTemperature;
+    float climateHumidity;
+    float climateAltitude;
+    const char* climateAdviceLine1;
+    const char* climateAdviceLine2;
+    const char* climateAdviceLine3;
+    uint8_t lastAdviceCategory;
+    uint8_t lastAdviceIndex;
 };

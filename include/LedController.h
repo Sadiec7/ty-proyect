@@ -31,6 +31,7 @@ public:
      * @param isNight true para brillo nocturno atenuado, false para brillo diurno.
      */
     void setBrightnessMode(bool isNight);
+    void setPowerSaveMode(bool enabled);
 
     /**
      * @brief Actualiza el patrón de LEDs en función del estado de conducción y magnitud G.
@@ -56,4 +57,5 @@ private:
     bool nightModeActive;
     uint32_t lastPulseTime;
     bool pulsePhase;
+    bool powerSaveMode;
 };

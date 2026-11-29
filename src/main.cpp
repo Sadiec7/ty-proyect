@@ -8,7 +8,7 @@
  * - FastLED para los 10 LEDs RGB integrados en la base M5GO (SK6812 en pin 15).
  * - M5UnitENV para Unit ENV-III en Port A (I2C: SDA=21, SCL=22).
  * - Entrada analógica para Unit Angle (Port B, GPIO 36) para regular sensibilidad G.
- * - Preferences (NVS) para persistencia de ajustes (Día/Noche y Sonido).
+ * - Preferences (NVS) para persistencia de ajustes (Día/Noche, Sonido y Ahorro).
  */
 
 #include <Arduino.h>
@@ -27,6 +27,7 @@ SensorsManager sensors;
 EcoTracker    tracker;
 LedController  leds;
 UIManager      ui;
+uint32_t lastClimateAnnouncementTime = 0;
 
 // ============================================================================
 // CONFIGURACIÓN INICIAL (SETUP)
@@ -37,14 +38,16 @@ void setup() {
     M5.begin(cfg);
     M5.Speaker.begin();
 
-    // Configurar tiempo para las acciones de pulsación larga (2 segundos)
+    // Configurar tiempos para las acciones de pulsación larga.
     M5.BtnA.setHoldThresh(HOLD_RESET_TRIP_MS);
     M5.BtnC.setHoldThresh(HOLD_RESET_TRIP_MS);
+    M5.BtnB.setHoldThresh(HOLD_POWER_OFF_MS);
 
     // 2. Inicialización de los subsistemas del proyecto
     leds.begin();
     ui.begin();
     leds.setBrightnessMode(ui.isNightMode()); // Sincronizar brillo de LEDs con NVS
+    leds.setPowerSaveMode(ui.isPowerSaveMode());
     sensors.begin();
     tracker.begin();
 
@@ -53,9 +56,12 @@ void setup() {
 
     // 4. Auto-cero inicial del acelerómetro (establece el reposo en el tablero del vehículo)
     sensors.calibrateZero();
+    sensors.update();
+    ui.showClimateMessage(sensors);
+    lastClimateAnnouncementTime = millis();
 
     // Confirmación sonora de arranque si el sonido está habilitado
-    if (ui.isSoundEnabled()) {
+    if (ui.isSoundActive()) {
         M5.Speaker.tone(BEEP_FREQ_CONFIRM_HZ, BEEP_DURATION_SHORT_MS);
     }
 }
@@ -71,33 +77,41 @@ void loop() {
     // CONTROL DE ENTRADAS DEL CONDUCTOR (BOTONES A, B, C)
     // ------------------------------------------------------------------------
 
-    // [BtnA]:
-    // - En pantallas normales (Radar / Resumen): Calibración de cero (Tara) + pitido.
-    // - En pantalla de Ajustes: Alterna el sonido de alerta ON/OFF.
+    // [BtnA]: mantener 2s alterna ahorro; un toque calibra o alterna sonido en Ajustes.
     if (M5.BtnA.wasHold()) {
-        ui.toggleSound();
-        if (ui.isSoundEnabled()) {
+        ui.togglePowerSaveMode();
+        leds.setPowerSaveMode(ui.isPowerSaveMode());
+        if (ui.isSoundActive()) {
             M5.Speaker.tone(BEEP_FREQ_CONFIRM_HZ, BEEP_DURATION_SHORT_MS);
         }
     } else if (M5.BtnA.wasClicked()) {
         if (ui.getCurrentScreen() == SCREEN_SETTINGS) {
             ui.toggleSound();
-            if (ui.isSoundEnabled()) {
+            if (ui.isSoundActive()) {
                 M5.Speaker.tone(BEEP_FREQ_CONFIRM_HZ, BEEP_DURATION_SHORT_MS);
             }
         } else {
             sensors.calibrateZero();
-            if (ui.isSoundEnabled()) {
+            if (ui.isSoundActive()) {
                 M5.Speaker.tone(BEEP_FREQ_CONFIRM_HZ, BEEP_DURATION_SHORT_MS);
             }
         }
     }
 
     // [BtnB]:
-    // Cambia secuencialmente de pantalla: Radar -> Resumen -> Ajustes -> Radar
-    if (M5.BtnB.wasClicked()) {
+    // Mantener 3s en Ajustes apaga la placa; un toque cambia de pantalla.
+    if (M5.BtnB.wasHold() && ui.getCurrentScreen() == SCREEN_SETTINGS) {
+        ui.showPowerOffScreen();
+        M5.Speaker.stop();
+        leds.clear();
+        delay(700);
+        M5.Power.powerOff();
+        while (true) {
+            delay(1000);
+        }
+    } else if (M5.BtnB.wasClicked()) {
         ui.nextScreen();
-        if (ui.isSoundEnabled()) {
+        if (ui.isSoundActive()) {
             M5.Speaker.tone(BEEP_FREQ_CLICK_HZ, BEEP_DURATION_CLICK_MS);
         }
     }
@@ -107,13 +121,13 @@ void loop() {
     // - Clic corto: Alterna el Modo de Brillo Día / Noche (pantalla y LEDs).
     if (M5.BtnC.wasHold()) {
         tracker.resetTrip();
-        if (ui.isSoundEnabled()) {
+        if (ui.isSoundActive()) {
             M5.Speaker.tone(BEEP_FREQ_RESET_HZ, BEEP_DURATION_RESET_MS);
         }
     } else if (M5.BtnC.wasClicked()) {
         ui.toggleNightMode();
         leds.setBrightnessMode(ui.isNightMode());
-        if (ui.isSoundEnabled()) {
+        if (ui.isSoundActive()) {
             M5.Speaker.tone(BEEP_FREQ_CLICK_HZ, BEEP_DURATION_CLICK_MS);
         }
     }
@@ -123,9 +137,14 @@ void loop() {
     // ------------------------------------------------------------------------
     sensors.update();
     tracker.update(sensors.getCurrentG(), sensors.getGThreshold(), sensors.getAx(), sensors.getAy());
+    uint32_t now = millis();
+    if (now - lastClimateAnnouncementTime >= CLIMATE_MESSAGE_INTERVAL_MS) {
+        ui.showClimateMessage(sensors);
+        lastClimateAnnouncementTime = now;
+    }
 
     // Alerta sonora inmediata ante nuevo evento brusco registrado (si el sonido está activo)
-    if (tracker.consumeNewHarshEvent() && ui.isSoundEnabled()) {
+    if (tracker.consumeNewHarshEvent() && ui.isSoundActive()) {
         M5.Speaker.tone(BEEP_FREQ_HARSH_HZ, BEEP_DURATION_HARSH_MS);
     }
 

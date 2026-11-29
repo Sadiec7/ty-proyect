@@ -9,7 +9,8 @@
 LedController::LedController()
     : nightModeActive(false),
       lastPulseTime(0),
-      pulsePhase(false) {
+      pulsePhase(false),
+      powerSaveMode(false) {
     for (int i = 0; i < NUM_LEDS; i++) {
         leds[i] = CRGB::Black;
     }
@@ -24,8 +25,17 @@ void LedController::begin() {
 
 void LedController::setBrightnessMode(bool isNight) {
     nightModeActive = isNight;
-    FastLED.setBrightness(isNight ? LED_BRIGHTNESS_NIGHT : LED_BRIGHTNESS_DAY);
+    uint8_t brightness = isNight ? LED_BRIGHTNESS_NIGHT : LED_BRIGHTNESS_DAY;
+    FastLED.setBrightness(powerSaveMode ? 0 : brightness);
     FastLED.show();
+}
+
+void LedController::setPowerSaveMode(bool enabled) {
+    powerSaveMode = enabled;
+    setBrightnessMode(nightModeActive);
+    if (powerSaveMode) {
+        clear();
+    }
 }
 
 void LedController::clear() {
@@ -36,6 +46,10 @@ void LedController::clear() {
 }
 
 void LedController::renderBootSweep(float progress) {
+    if (powerSaveMode) {
+        return;
+    }
+
     // Animación de barrido oscilante (ping-pong) estilizada en colores Toyota (Rojo y Blanco)
     // Se recorre la tira adelante y atrás 3 veces durante la pantalla de arranque
     float wave = (sinf(progress * 3.0f * 2.0f * (float)M_PI - (float)M_PI_2) + 1.0f) * 0.5f;
@@ -62,6 +76,10 @@ void LedController::renderBootSweep(float progress) {
 }
 
 void LedController::update(EcoState state, float currentG, float gThreshold) {
+    if (powerSaveMode) {
+        return;
+    }
+
     uint32_t now = millis();
 
     switch (state) {

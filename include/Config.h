@@ -67,6 +67,9 @@
 #define FRAME_DELAY_MS          40          // Periodo entre cuadros (~25 FPS sin parpadeo)
 #define ENV_UPDATE_INTERVAL_MS  2000        // Lectura periódica del sensor ambiental (cada 2 s)
 #define HOLD_RESET_TRIP_MS      2000        // Tiempo de pulsación prolongada de BtnC para reset (ms)
+#define HOLD_POWER_OFF_MS       3000        // Tiempo de pulsación prolongada de BtnB para apagar
+#define CLIMATE_MESSAGE_INTERVAL_MS (25UL * 60UL * 1000UL)
+#define CLIMATE_MESSAGE_DURATION_MS 12000UL
 
 // ============================================================================
 // BRILLO Y PREFERENCIAS (NVS)
@@ -75,10 +78,12 @@
 #define NVS_NAMESPACE           "ecocoach"  // Espacio de nombres para Preferences.h
 #define KEY_NIGHT_MODE          "night_mode"// Llave NVS para modo Día/Noche
 #define KEY_SOUND_ACTIVE        "sound_on"  // Llave NVS para estado del sonido
+#define KEY_POWER_SAVE          "power_save"
 
 // Niveles de brillo de la pantalla TFT (0 - 255)
 #define SCREEN_BRIGHTNESS_DAY   220         // Brillo diurno óptimo
 #define SCREEN_BRIGHTNESS_NIGHT 55          // Brillo nocturno tipo tablero Optitron atenuado
+#define SCREEN_BRIGHTNESS_POWER_SAVE 25
 
 // Niveles de brillo para los LEDs laterales (0 - 255)
 #define LED_BRIGHTNESS_DAY      150         // Brillo diurno

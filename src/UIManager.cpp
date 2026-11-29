@@ -1,6 +1,45 @@
 #include "UIManager.h"
 #include <stdio.h>
 #include <math.h>
+#include <esp_system.h>
+
+namespace {
+struct ClimateAdvice {
+    const char* line1;
+    const char* line2;
+    const char* line3;
+};
+
+const ClimateAdvice coldAdvice[] = {
+    { "Hace frio.", "Abrigate al salir.", "Conduce con cuidado." },
+    { "Temperatura baja.", "Usa una capa extra.", "Cuida manos y vista." },
+    { "El ambiente esta frio.", "Mantente abrigado.", "Evita cambios bruscos." }
+};
+
+const ClimateAdvice heatAdvice[] = {
+    { "Hace calor.", "Toma agua con frecuencia.", "Descansa si hace falta." },
+    { "Temperatura alta.", "Mantente hidratado.", "Evita el calor excesivo." },
+    { "Dia calido.", "Busca sombra al detenerte.", "Cuida tu hidratacion." }
+};
+
+const ClimateAdvice humidityAdvice[] = {
+    { "Humedad elevada.", "Ventila la cabina.", "Evita vidrios empañados." },
+    { "Ambiente humedo.", "Revisa si se empañan", "los cristales." },
+    { "Aire muy humedo.", "Conduce con precaucion.", "Cuida la visibilidad." }
+};
+
+const ClimateAdvice altitudeAdvice[] = {
+    { "Altitud elevada.", "Haz pausas si hace falta.", "Observa como te sientes." },
+    { "Estas a gran altura.", "Modera el esfuerzo.", "Mantente hidratado." },
+    { "La altura puede cansar.", "Descansa si lo necesitas.", "Conduce con calma." }
+};
+
+const ClimateAdvice normalAdvice[] = {
+    { "Clima moderado.", "Conduce con calma.", "Disfruta el camino." },
+    { "Condiciones estables.", "Mantente atento.", "Conserva tu distancia." },
+    { "Buen clima para viajar.", "Sigue atento al camino.", "Buen viaje." }
+};
+}
 
 /**
  * @file UIManager.cpp
@@ -15,7 +54,19 @@ UIManager::UIManager()
       soundEnabled(true),
       lastFrameTime(0),
       trailHead(0),
-      canvasReady(false) {
+      canvasReady(false),
+      powerSaveMode(false),
+      climateMessageActive(false),
+      climateDataAvailable(false),
+      climateMessageExpires(0),
+      climateTemperature(0.0f),
+      climateHumidity(0.0f),
+      climateAltitude(0.0f),
+      climateAdviceLine1(nullptr),
+      climateAdviceLine2(nullptr),
+      climateAdviceLine3(nullptr),
+      lastAdviceCategory(0xFF),
+      lastAdviceIndex(0xFF) {
     for (int i = 0; i < TRAIL_LENGTH; i++) {
         trail[i] = { 0, 0, false };
     }
@@ -26,9 +77,11 @@ void UIManager::begin() {
     prefs.begin(NVS_NAMESPACE, false);
     nightMode = prefs.getBool(KEY_NIGHT_MODE, false);
     soundEnabled = prefs.getBool(KEY_SOUND_ACTIVE, true);
+    powerSaveMode = prefs.getBool(KEY_POWER_SAVE, false);
 
     // Ajustar brillo inicial de pantalla según preferencia guardada
-    M5.Display.setBrightness(nightMode ? SCREEN_BRIGHTNESS_NIGHT : SCREEN_BRIGHTNESS_DAY);
+    M5.Display.setBrightness(powerSaveMode ? SCREEN_BRIGHTNESS_POWER_SAVE :
+                             nightMode ? SCREEN_BRIGHTNESS_NIGHT : SCREEN_BRIGHTNESS_DAY);
 
     // Use internal RAM first because some M5Stack Go revisions have no PSRAM.
     canvas.setPsram(false);
@@ -59,7 +112,8 @@ void UIManager::begin() {
 void UIManager::setNightMode(bool night) {
     nightMode = night;
     prefs.putBool(KEY_NIGHT_MODE, nightMode);
-    M5.Display.setBrightness(nightMode ? SCREEN_BRIGHTNESS_NIGHT : SCREEN_BRIGHTNESS_DAY);
+    M5.Display.setBrightness(powerSaveMode ? SCREEN_BRIGHTNESS_POWER_SAVE :
+                             nightMode ? SCREEN_BRIGHTNESS_NIGHT : SCREEN_BRIGHTNESS_DAY);
 }
 
 void UIManager::toggleNightMode() {
@@ -73,6 +127,90 @@ void UIManager::setSoundEnabled(bool sound) {
 
 void UIManager::toggleSound() {
     setSoundEnabled(!soundEnabled);
+}
+
+void UIManager::setPowerSaveMode(bool enabled) {
+    powerSaveMode = enabled;
+    prefs.putBool(KEY_POWER_SAVE, powerSaveMode);
+    M5.Display.setBrightness(powerSaveMode ? SCREEN_BRIGHTNESS_POWER_SAVE :
+                             nightMode ? SCREEN_BRIGHTNESS_NIGHT : SCREEN_BRIGHTNESS_DAY);
+    if (powerSaveMode) {
+        M5.Speaker.stop();
+    }
+}
+
+void UIManager::togglePowerSaveMode() {
+    setPowerSaveMode(!powerSaveMode);
+}
+
+void UIManager::showClimateMessage(const SensorsManager& sensors) {
+    climateDataAvailable = sensors.isEnvAvailable();
+    climateAdviceLine1 = "ENV-III no disponible.";
+    climateAdviceLine2 = "Revisa el cable en Port A.";
+    climateAdviceLine3 = "Intenta de nuevo mas tarde.";
+
+    if (climateDataAvailable) {
+        climateTemperature = sensors.getTemperature();
+        climateHumidity = sensors.getHumidity();
+        climateAltitude = sensors.getAltitude();
+
+        const ClimateAdvice* bank;
+        size_t bankSize;
+        uint8_t category;
+
+        if (climateAltitude >= 2500.0f) {
+            bank = altitudeAdvice;
+            bankSize = sizeof(altitudeAdvice) / sizeof(altitudeAdvice[0]);
+            category = 0;
+        } else if (climateTemperature <= 8.0f) {
+            bank = coldAdvice;
+            bankSize = sizeof(coldAdvice) / sizeof(coldAdvice[0]);
+            category = 1;
+        } else if (climateTemperature >= 30.0f) {
+            bank = heatAdvice;
+            bankSize = sizeof(heatAdvice) / sizeof(heatAdvice[0]);
+            category = 2;
+        } else if (climateHumidity >= 75.0f) {
+            bank = humidityAdvice;
+            bankSize = sizeof(humidityAdvice) / sizeof(humidityAdvice[0]);
+            category = 3;
+        } else {
+            bank = normalAdvice;
+            bankSize = sizeof(normalAdvice) / sizeof(normalAdvice[0]);
+            category = 4;
+        }
+
+        uint8_t index = (uint8_t)(esp_random() % bankSize);
+        if (category == lastAdviceCategory && index == lastAdviceIndex && bankSize > 1) {
+            index = (index + 1) % bankSize;
+        }
+        lastAdviceCategory = category;
+        lastAdviceIndex = index;
+        climateAdviceLine1 = bank[index].line1;
+        climateAdviceLine2 = bank[index].line2;
+        climateAdviceLine3 = bank[index].line3;
+    }
+
+    climateMessageExpires = millis() + CLIMATE_MESSAGE_DURATION_MS;
+    climateMessageActive = true;
+}
+
+void UIManager::showPowerOffScreen() {
+    climateMessageActive = false;
+    if (!canvasReady) {
+        return;
+    }
+
+    canvas.fillScreen(COLOR_COROLLA_BG);
+    renderHeader("APAGANDO");
+    canvas.drawBitmap((SCREEN_WIDTH - TOYOTA_LOGO_WIDTH) / 2, 45, toyota_logo_bitmap,
+                      TOYOTA_LOGO_WIDTH, TOYOTA_LOGO_HEIGHT, COLOR_TOYOTA_RED);
+    canvas.setTextDatum(middle_center);
+    canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_BG);
+    canvas.setTextSize(1);
+    canvas.drawString("La placa se esta apagando", 160, 165);
+    canvas.drawString("Usa el boton fisico para encenderla", 160, 184);
+    canvas.pushSprite(0, 0);
 }
 
 void UIManager::nextScreen() {
@@ -204,8 +342,8 @@ void UIManager::renderHeader(const char* title) {
     canvas.setTextDatum(middle_right);
     char statusBuf[24];
     snprintf(statusBuf, sizeof(statusBuf), "%s %s",
-             soundEnabled ? "SND" : "SIL",
-             nightMode ? "NOC" : "DIA");
+             isSoundActive() ? "SND" : "SIL",
+             powerSaveMode ? "AHO" : (nightMode ? "NOC" : "DIA"));
     canvas.setTextColor(COLOR_COROLLA_ICE_BLUE, COLOR_COROLLA_CARD);
     canvas.drawString(statusBuf, 248, 11);
 
@@ -264,6 +402,15 @@ void UIManager::update(const SensorsManager& sensors, const EcoTracker& tracker)
     }
     lastFrameTime = now;
 
+    if (climateMessageActive) {
+        if ((int32_t)(now - climateMessageExpires) < 0) {
+            renderClimateMessage();
+            canvas.pushSprite(0, 0);
+            return;
+        }
+        climateMessageActive = false;
+    }
+
     canvas.fillScreen(COLOR_COROLLA_BG);
 
     switch (currentScreen) {
@@ -283,6 +430,43 @@ void UIManager::update(const SensorsManager& sensors, const EcoTracker& tracker)
 
     // Transferir sprite sin parpadeo al panel TFT
     canvas.pushSprite(0, 0);
+}
+
+void UIManager::renderClimateMessage() {
+    canvas.fillScreen(COLOR_COROLLA_BG);
+    renderHeader("AVISO CLIMA");
+    canvas.fillRoundRect(10, 30, 300, 184, 7, COLOR_COROLLA_CARD);
+    canvas.drawRoundRect(10, 30, 300, 184, 7, COLOR_COROLLA_BORDER);
+    canvas.drawBitmap(20, 72, toyota_logo_bitmap, TOYOTA_LOGO_WIDTH, TOYOTA_LOGO_HEIGHT,
+                      COLOR_TOYOTA_RED);
+
+    canvas.setTextDatum(top_left);
+    canvas.setTextSize(1);
+    canvas.setTextColor(COLOR_COROLLA_ICE_BLUE, COLOR_COROLLA_CARD);
+    canvas.drawString("TOYOTA ECO-COACH", 160, 45);
+
+    if (climateDataAvailable) {
+        char climateLine[32];
+        snprintf(climateLine, sizeof(climateLine), "Temp: %.1f C  Hum: %.0f%%",
+                 climateTemperature, climateHumidity);
+        canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
+        canvas.drawString(climateLine, 160, 70);
+
+        snprintf(climateLine, sizeof(climateLine), "Altitud: %.0f m", climateAltitude);
+        canvas.drawString(climateLine, 160, 91);
+    } else {
+        canvas.setTextColor(COLOR_COROLLA_AMBER, COLOR_COROLLA_CARD);
+        canvas.drawString("Sin lectura del ENV-III", 160, 74);
+    }
+
+    canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
+    canvas.drawString(climateAdviceLine1, 160, 121);
+    canvas.drawString(climateAdviceLine2, 160, 143);
+    canvas.drawString(climateAdviceLine3, 160, 165);
+
+    canvas.setTextColor(COLOR_COROLLA_MUTED, COLOR_COROLLA_CARD);
+    canvas.drawString("Proximo reporte en 25 min", 160, 192);
+    renderFooter("AHORRO", "PANTALLA", "AJUSTES");
 }
 
 void UIManager::renderRadarScreen(const SensorsManager& sensors, const EcoTracker& tracker) {
@@ -632,87 +816,62 @@ void UIManager::renderSettingsScreen(const SensorsManager& sensors, const EcoTra
     int cardX = 10;
     int cardW = 300;
 
-    // Fila 1: Sonido de alerta
-    int row1Y = 28;
-    int row1H = 42;
-    canvas.fillRoundRect(cardX, row1Y, cardW, row1H, 5, COLOR_COROLLA_CARD);
-    canvas.drawRoundRect(cardX, row1Y, cardW, row1H, 5, COLOR_COROLLA_BORDER);
+    const int rowY[] = { 28, 65, 102, 139, 179 };
+    const int rowH[] = { 33, 33, 33, 36, 35 };
+    for (uint8_t i = 0; i < 5; i++) {
+        canvas.fillRoundRect(cardX, rowY[i], cardW, rowH[i], 5, COLOR_COROLLA_CARD);
+        canvas.drawRoundRect(cardX, rowY[i], cardW, rowH[i], 5, COLOR_COROLLA_BORDER);
+    }
 
     canvas.setTextDatum(middle_left);
     canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
-    canvas.drawString("Sonido de Alerta Dinamica", cardX + 12, row1Y + 14);
+    canvas.drawString("Avisos de sonido", cardX + 12, rowY[0] + 10);
     canvas.setTextColor(COLOR_COROLLA_MUTED, COLOR_COROLLA_CARD);
-    canvas.drawString("Pulsar [Btn A] para alternar", cardX + 12, row1Y + 30);
-
+    canvas.drawString("Btn A en Ajustes: alternar", cardX + 12, rowY[0] + 24);
     canvas.setTextDatum(middle_right);
-    if (soundEnabled) {
-        canvas.setTextColor(COLOR_COROLLA_ECO_GREEN, COLOR_COROLLA_CARD);
-        canvas.drawString("[ ACTIVADO ]", cardX + cardW - 12, row1Y + 21);
-    } else {
-        canvas.setTextColor(COLOR_COROLLA_MUTED, COLOR_COROLLA_CARD);
-        canvas.drawString("[ SILENCIO ]", cardX + cardW - 12, row1Y + 21);
-    }
-
-    // Fila 2: Modo Día/Noche
-    int row2Y = 74;
-    int row2H = 42;
-    canvas.fillRoundRect(cardX, row2Y, cardW, row2H, 5, COLOR_COROLLA_CARD);
-    canvas.drawRoundRect(cardX, row2Y, cardW, row2H, 5, COLOR_COROLLA_BORDER);
+    canvas.setTextColor(soundEnabled ? COLOR_COROLLA_ECO_GREEN : COLOR_COROLLA_MUTED, COLOR_COROLLA_CARD);
+    canvas.drawString(soundEnabled ? "[ ACTIVO ]" : "[ SILENCIO ]", cardX + cardW - 12, rowY[0] + 17);
 
     canvas.setTextDatum(middle_left);
     canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
-    canvas.drawString("Retroiluminacion Optitron", cardX + 12, row2Y + 14);
+    canvas.drawString("Brillo de pantalla", cardX + 12, rowY[1] + 10);
     canvas.setTextColor(COLOR_COROLLA_MUTED, COLOR_COROLLA_CARD);
-    canvas.drawString("Pulsar [Btn C] para alternar", cardX + 12, row2Y + 30);
-
+    canvas.drawString("Btn C: Dia / Noche", cardX + 12, rowY[1] + 24);
     canvas.setTextDatum(middle_right);
-    if (nightMode) {
-        canvas.setTextColor(COLOR_COROLLA_AMBER, COLOR_COROLLA_CARD);
-        canvas.drawString("[ NOCHE ]", cardX + cardW - 12, row2Y + 21);
-    } else {
-        canvas.setTextColor(COLOR_COROLLA_ICE_BLUE, COLOR_COROLLA_CARD);
-        canvas.drawString("[ DIA ]", cardX + cardW - 12, row2Y + 21);
-    }
+    canvas.setTextColor(nightMode ? COLOR_COROLLA_AMBER : COLOR_COROLLA_ICE_BLUE, COLOR_COROLLA_CARD);
+    canvas.drawString(nightMode ? "[ NOCHE ]" : "[ DIA ]", cardX + cardW - 12, rowY[1] + 17);
 
-    // Fila 3: Calibración de Sensibilidad G (Perilla Port B)
-    int row3Y = 120;
-    int row3H = 48;
-    canvas.fillRoundRect(cardX, row3Y, cardW, row3H, 5, COLOR_COROLLA_CARD);
-    canvas.drawRoundRect(cardX, row3Y, cardW, row3H, 5, COLOR_COROLLA_BORDER);
+    canvas.setTextDatum(middle_left);
+    canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
+    canvas.drawString("Ahorro de energia", cardX + 12, rowY[2] + 10);
+    canvas.setTextColor(COLOR_COROLLA_MUTED, COLOR_COROLLA_CARD);
+    canvas.drawString("Mantener A 2s para alternar", cardX + 12, rowY[2] + 24);
+    canvas.setTextDatum(middle_right);
+    canvas.setTextColor(powerSaveMode ? COLOR_COROLLA_ECO_GREEN : COLOR_COROLLA_MUTED, COLOR_COROLLA_CARD);
+    canvas.drawString(powerSaveMode ? "[ ACTIVO ]" : "[ INACTIVO ]", cardX + cardW - 12, rowY[2] + 17);
 
     canvas.setTextDatum(top_left);
     canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
-    canvas.drawString("Sensibilidad G (Perilla Port B)", cardX + 12, row3Y + 8);
-
-    char threshBuf[28];
-    snprintf(threshBuf, sizeof(threshBuf), "%.2f G  (Rango: 0.25 - 0.55)", sensors.getGThreshold());
+    canvas.drawString("Sensibilidad G - Port B", cardX + 12, rowY[3] + 5);
+    char threshBuf[24];
+    snprintf(threshBuf, sizeof(threshBuf), "%.2f G", sensors.getGThreshold());
     canvas.setTextColor(COLOR_COROLLA_ICE_BLUE, COLOR_COROLLA_CARD);
-    canvas.drawString(threshBuf, cardX + 12, row3Y + 24);
-
-    // Barra deslizante de la perilla
+    canvas.drawString(threshBuf, cardX + cardW - 48, rowY[3] + 5);
     int sliderX = cardX + 12;
-    int sliderY = row3Y + 38;
+    int sliderY = rowY[3] + 25;
     int sliderW = cardW - 24;
-    int sliderH = 4;
-    canvas.drawRect(sliderX, sliderY, sliderW, sliderH, COLOR_COROLLA_BORDER);
+    canvas.drawRect(sliderX, sliderY, sliderW, 4, COLOR_COROLLA_BORDER);
     int sliderPos = (int)(sensors.getKnobNormalized() * (sliderW - 4));
-    canvas.fillRect(sliderX + 2, sliderY + 1, sliderPos, sliderH - 2, COLOR_COROLLA_ICE_BLUE);
-
-    // Fila 4: Reinicio de Viaje
-    int row4Y = 172;
-    int row4H = 42;
-    canvas.fillRoundRect(cardX, row4Y, cardW, row4H, 5, COLOR_COROLLA_CARD);
-    canvas.drawRoundRect(cardX, row4Y, cardW, row4H, 5, COLOR_COROLLA_BORDER);
+    canvas.fillRect(sliderX + 2, sliderY + 1, sliderPos, 2, COLOR_COROLLA_ICE_BLUE);
 
     canvas.setTextDatum(middle_left);
     canvas.setTextColor(COLOR_WHITE, COLOR_COROLLA_CARD);
-    canvas.drawString("Reiniciar Estadisticas", cardX + 12, row4Y + 14);
+    canvas.drawString("Apagar la placa", cardX + 12, rowY[4] + 10);
     canvas.setTextColor(COLOR_COROLLA_MUTED, COLOR_COROLLA_CARD);
-    canvas.drawString("Mantener presionado [Btn C] por 2s", cardX + 12, row4Y + 30);
-
+    canvas.drawString("Mantener B 3s aqui", cardX + 12, rowY[4] + 24);
     canvas.setTextDatum(middle_right);
     canvas.setTextColor(COLOR_TOYOTA_RED, COLOR_COROLLA_CARD);
-    canvas.drawString("[ HOLD 2S ]", cardX + cardW - 12, row4Y + 21);
+    canvas.drawString("[ APAGAR ]", cardX + cardW - 12, rowY[4] + 17);
 
-    renderFooter("SONIDO", "PANTALLA", "BRILLO");
+    renderFooter("SONIDO", "PANTALLA", "MODO");
 }
