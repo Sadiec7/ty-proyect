@@ -1,4 +1,31 @@
-# Corolla Eco-Coach
+# Corolla Eco-Coach · Optitron Telemetry
+
+<p align="center">
+  <img src="assets/toyota_logo_card.svg" width="180" alt="Toyota Corolla Eco-Coach Logo" />
+</p>
+
+<p align="center">
+  <strong>Toyota Corolla 2016 · Eco-Coach</strong>
+</p>
+
+<h3 align="center">
+  Sistema Embebido de Telemetria Dinamica y Evaluacion de Conduccion Eficiente
+</h3>
+
+<p align="center">
+  Desarrollado para <strong>M5Stack M5GO V2.7 (ESP32)</strong> · Cuadro de Instrumentos Optitron
+</p>
+
+<p align="center">
+  <a href="https://isocpp.org/"><img src="https://img.shields.io/badge/Language-C%2B%2B17-00599C?style=flat-square" alt="Language C++17"></a>
+  <a href="https://platformio.org/"><img src="https://img.shields.io/badge/Platform-PlatformIO-F68212?style=flat-square" alt="PlatformIO"></a>
+  <a href="https://m5stack.com/"><img src="https://img.shields.io/badge/Hardware-M5Stack%20M5GO-EB0A1E?style=flat-square" alt="Hardware M5Stack M5GO"></a>
+  <a href="#"><img src="https://img.shields.io/badge/Vehicle-Toyota%20Corolla%202016-D00010?style=flat-square" alt="Vehicle Toyota Corolla 2016"></a>
+  <a href="#"><img src="https://img.shields.io/badge/Cockpit-Optitron%20Ice%20Blue-00C8F8?style=flat-square" alt="Cockpit Optitron"></a>
+  <a href="#"><img src="https://img.shields.io/badge/Display-320x240%20%40%2025FPS-1A2A44?style=flat-square" alt="Display 320x240"></a>
+</p>
+
+---
 
 Sistema embebido de telemetria vehicular y entrenamiento de conduccion eficiente (Eco-Driving) inspirado en el cuadro de instrumentos Optitron del Toyota Corolla 2016, implementado en C++ sobre la plataforma M5Stack M5GO V2.7 (ESP32) utilizando PlatformIO y el framework Arduino.
 
@@ -57,6 +84,8 @@ El sistema monitoriza aceleraciones longitudinales y laterales, evalua habitos d
 .
 |-- .gitignore                  # Exclusion de artefactos de compilacion y temporales
 |-- platformio.ini              # Configuracion de entorno, plataforma y dependencias
+|-- assets/
+|   `-- toyota_logo_card.svg    # Emblema oficial en tarjeta grafica para documentacion
 |-- include/
 |   |-- Config.h                # Constantes de hardware, fisica, tiempos y colores
 |   |-- EcoTracker.h            # Evaluador de dinamica, score y clasificacion direccional
